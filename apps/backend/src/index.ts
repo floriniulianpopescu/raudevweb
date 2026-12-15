@@ -60,6 +60,8 @@ app.get("/", (c) => {
 });
 
 export default {
+  // Set HOST=127.0.0.1 in production so only nginx (same machine) can reach the API.
+  hostname: process.env.HOST || "0.0.0.0",
   port: Number(process.env.PORT) || 3000,
   fetch: app.fetch,
 };
