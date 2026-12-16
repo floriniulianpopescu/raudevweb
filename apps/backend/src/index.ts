@@ -2,6 +2,8 @@ import { Hono } from "hono";
 import { cors } from "hono/cors";
 import { HealthCheckResponseSchema } from "@raudevweb/shared";
 import { auth } from "./lib/auth";
+import { recordActivity } from "./lib/activity";
+import { internalRouter } from "./routes/internal.route";
 import { userRouter } from "./routes/user.route";
 import { adminContentRouter, contentRouter } from "./routes/content.route";
 import { adminXpRouter } from "./routes/xp.route";
@@ -26,8 +28,18 @@ app.use(
   })
 );
 // Better Auth API endpoint handler
-app.on(["POST", "GET"], "/api/auth/*", (c) => {
-  return auth.handler(c.req.raw);
+app.on(["POST", "GET"], "/api/auth/*", async (c) => {
+  const res = await auth.handler(c.req.raw);
+  // The frontend checks the session on every page load: count that as activity
+  if (c.req.method === "GET" && c.req.path === "/api/auth/get-session" && res.ok) {
+    const userId = await res
+      .clone()
+      .json()
+      .then((s: { user?: { id?: string } } | null) => s?.user?.id)
+      .catch(() => undefined);
+    if (userId) recordActivity(userId);
+  }
+  return res;
 });
 
 // Protected & user-related API routes
@@ -40,6 +52,9 @@ app.route("/api/progress", progressRouter);
 app.route("/api/admin/users", adminXpRouter);
 app.route("/api/admin/schedule", adminScheduleRouter);
 app.route("/api/admin", adminContentRouter);
+
+// Usage numbers for the admin dashboard (token required; blocked from the internet in nginx)
+app.route("/internal", internalRouter);
 
 // Health check endpoint
 app.get("/health", (c) => {
