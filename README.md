@@ -102,6 +102,7 @@ If `db:push` warns about data loss, read what it wants to drop before passing `-
 ## Deployment
 
 - **Frontend:** Cloudflare Pages rebuilds on every push to `main`. Set `VITE_SITE_URL` in the Pages build settings so link previews work.
-- **Backend:** run `deploy.sh` on the VPS. It pulls `main`, installs dependencies, updates the DB schema and restarts the API.
+- **Backend:** deploys itself on every push to `main` (GitHub Actions builds a Docker image and ships it to the VPS,
+  with a health check and automatic rollback).
 
 Details, release checklist and rollback: [docs/deployment.md](docs/deployment.md).

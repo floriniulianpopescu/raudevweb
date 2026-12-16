@@ -19,9 +19,14 @@ function tokenMatches(header: string | undefined, token: string) {
 }
 
 const version = (() => {
-  if (process.env.APP_VERSION) return process.env.APP_VERSION;
-  const git = Bun.spawnSync(["git", "rev-parse", "--short", "HEAD"], { cwd: import.meta.dir });
-  return git.success ? git.stdout.toString().trim() : "unknown";
+  // Set in the Docker image (the commit it was built from); in development, ask git.
+  if (process.env.APP_VERSION) return process.env.APP_VERSION.slice(0, 7);
+  try {
+    const git = Bun.spawnSync(["git", "rev-parse", "--short", "HEAD"], { cwd: import.meta.dir });
+    return git.success ? git.stdout.toString().trim() : "unknown";
+  } catch {
+    return "unknown"; // no git installed
+  }
 })();
 
 internalRouter.get("/stats", async (c) => {

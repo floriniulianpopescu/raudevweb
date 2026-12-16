@@ -8,6 +8,14 @@ rename **Unreleased** to that date and start a new empty one.
 
 ## Unreleased
 
+### Changed
+- **Backend runs in Docker** with its own Postgres 17, and **deploys itself** on push to `main` (GitHub Actions:
+  type check, build, ship to the VPS, health check, automatic rollback). Replaces the systemd service and the
+  on-server `deploy.sh`. See [docs/deployment.md](docs/deployment.md#backend-vps-docker).
+
+### Added
+- `GET /internal/stats` for the admin dashboard (users online, active in 24 h, totals), behind `STATS_TOKEN`.
+
 Branches `feat/completion-xp`, then `content/intro-algorithms`, `content/data-types`, `content/data-structures`, `content/beginner-friendly` and `content/pointers` stacked on it, not yet merged into `main`.
 
 ### Added

@@ -1,0 +1,88 @@
+# Backend CI/CD: on every push to main that touches the backend, type-check it, build the Docker image
+# and deploy it to the VPS. Frontend-only changes don't trigger it (Cloudflare Pages deploys those).
+#
+# Deploy = stream a bundle over SSH to ~/raudev/remote-deploy.sh, which loads the image, restarts,
+# checks /health and rolls back if the new version is unhealthy. The SSH key in DEPLOY_SSH_KEY may run
+# only that script (forced command on the VPS).
+#
+# Secrets: DEPLOY_SSH_KEY (private key), DEPLOY_KNOWN_HOSTS (VPS host key line), DEPLOY_TARGET (user@host).
+name: Backend
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "apps/backend/**"
+      - "packages/shared/**"
+      - "package.json"
+      - "bun.lock"
+      - "Dockerfile"
+      - ".dockerignore"
+      - "deploy/**"
+      - ".github/workflows/backend.yml"
+  pull_request:
+    paths:
+      - "apps/backend/**"
+      - "packages/shared/**"
+      - "bun.lock"
+      - "Dockerfile"
+      - "deploy/**"
+      - ".github/workflows/backend.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: backend-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.4
+      - run: bun install --frozen-lockfile --filter backend
+      - name: Type check
+        working-directory: apps/backend
+        run: bunx prisma generate && bunx tsc --noEmit -p .
+
+  deploy:
+    needs: check
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment: production
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-buildx-action@v3
+      - name: Build image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          load: true
+          tags: raudev-api:latest
+          labels: org.opencontainers.image.revision=${{ github.sha }}
+          build-args: GIT_SHA=${{ github.sha }}
+          cache-from: type=gha,scope=backend
+          cache-to: type=gha,scope=backend,mode=max
+      - name: Set up SSH
+        env:
+          KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+          KNOWN_HOSTS: ${{ secrets.DEPLOY_KNOWN_HOSTS }}
+        run: |
+          install -m 700 -d ~/.ssh
+          printf '%s\n' "$KEY" > ~/.ssh/deploy && chmod 600 ~/.ssh/deploy
+          printf '%s\n' "$KNOWN_HOSTS" > ~/.ssh/known_hosts
+      - name: Deploy
+        env:
+          TARGET: ${{ secrets.DEPLOY_TARGET }}
+        run: |
+          deploy/bundle.sh \
+            | ssh -i ~/.ssh/deploy -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes -o ServerAliveInterval=15 "$TARGET"
+      - name: Check from outside
+        run: curl -fsS --retry 5 --retry-delay 3 https://api.raudev.fyi/health
