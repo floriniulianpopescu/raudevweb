@@ -1,0 +1,44 @@
+# Production on the VPS (~/raudev). Deployed by GitHub Actions on push (.github/workflows/backend.yml),
+# or deploy/deploy.sh by hand. Postgres has no published port; the API listens on 127.0.0.1:3000
+# behind nginx (api.raudev.fyi).
+# ~/raudev/.env holds the app's variables (see apps/backend/.env.example) plus DB_PASSWORD.
+x-logging: &logging
+  driver: json-file
+  options: { max-size: "10m", max-file: "5" }
+
+services:
+  postgres:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: rau
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?set in .env}
+      POSTGRES_DB: rau_db
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U rau -d rau_db"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    logging: *logging
+
+  server:
+    image: raudev-api:latest
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    env_file: .env
+    environment:
+      # These win over .env: inside the container the database is "postgres" and the API listens on all
+      # of the container's interfaces (only 127.0.0.1 on the VPS, via ports below).
+      DATABASE_URL: postgresql://rau:${DB_PASSWORD}@postgres:5432/rau_db
+      HOST: 0.0.0.0
+      PORT: "3000"
+    ports:
+      - "127.0.0.1:3000:3000"
+    logging: *logging
+
+volumes:
+  pgdata:

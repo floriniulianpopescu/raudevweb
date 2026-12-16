@@ -3,7 +3,7 @@
 ## Overview
 
 ```
-Browser ── React SPA (Cloudflare Pages) ──HTTPS + cookies──▶ Hono API (VPS, systemd "raudev-api") ──▶ PostgreSQL
+Browser ── React SPA (Cloudflare Pages) ──HTTPS + cookies──▶ Hono API (VPS, Docker) ──▶ PostgreSQL
                                                                  │
                                                                  └──▶ Resend (emails)
 ```
@@ -43,7 +43,7 @@ packages/
   shared/src/index.ts     zod schemas + API types (pulls in zod)
   shared/src/constants.ts zod-free constants (importable from the landing page without zod)
 content/packs/            ready-made site content (lessons, practice, quizzes) loaded with `bun run content:import`
-deploy.sh                 backend deploy script (run on the VPS)
+Dockerfile                backend image; deploy/ has its production compose file and deploy scripts
 ```
 
 ## Backend

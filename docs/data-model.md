@@ -1,7 +1,7 @@
 # Data model
 
 Source of truth: [`apps/backend/prisma/schema.prisma`](../apps/backend/prisma/schema.prisma) (PostgreSQL, Prisma 6).
-The schema is applied with **`prisma db push`**; there are no migration files. `deploy.sh` runs it on every deploy
+The schema is applied with **`prisma db push`**; there are no migration files. The API container runs it on every start
 and stops instead of deleting data if a change would be destructive.
 
 ```

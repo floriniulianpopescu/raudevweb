@@ -19,16 +19,24 @@ Production has two independent parts. Both deploy from `main`.
   `index.html` and the app shows its own 404.
 - After a deploy, open tabs may request old code files; the app reloads itself once to pick up the new version.
 
-## Backend: VPS
+## Backend: VPS (Docker)
 
-- Runs as the systemd service **`raudev-api`** from a clone at `~/raudevweb`.
-- Deploy by running `~/raudevweb/deploy.sh` (or `~/deploy.sh` if symlinked) on the VPS. It:
-  1. checks out and fast-forwards `main`;
-  2. `bun install --frozen-lockfile`;
-  3. `prisma generate` and **`prisma db push`** (stops instead of deleting data if a change is destructive);
-  4. restarts `raudev-api` and waits for `GET /health` (prints the last log lines if it doesn't come up).
-- Environment: `apps/backend/.env` on the VPS. Same variables as in dev (see the root README), with production
-  values: `CORS_ORIGIN` = the site URL, `BETTER_AUTH_URL` = the API URL, a real `RESEND_API_KEY` and `EMAIL_FROM`.
+- Runs with Docker Compose in **`~/raudev`** on the VPS: the API (`raudev-api` image, on `127.0.0.1:3000` behind
+  nginx) and its own **Postgres 17** (no published port). Files: [`Dockerfile`](../Dockerfile) and
+  [`deploy/`](../deploy).
+- **Deploys automatically**: every push to `main` that touches the backend runs
+  [`.github/workflows/backend.yml`](../.github/workflows/backend.yml): type check, build the image, stream it to the
+  VPS. There, `remote-deploy.sh` restarts the API, waits for `GET /health`, and **rolls back to the previous image**
+  if the new one isn't healthy within 60 s.
+- On start the container runs **`prisma db push`** (stops instead of deleting data if a change is destructive; the
+  deploy then rolls back and the change needs handling by hand).
+- By hand, from your machine: `deploy/deploy.sh` (same steps; also updates `remote-deploy.sh` on the VPS, which CI's
+  key can't do: that key may only run that one script).
+- Environment: `~/raudev/.env` on the VPS. Same variables as in dev (see the root README), with production values:
+  `CORS_ORIGIN` = the site URL, `BETTER_AUTH_URL` = the API URL, a real `RESEND_API_KEY` and `EMAIL_FROM`, plus
+  `DB_PASSWORD` (the database's) and `STATS_TOKEN` (admin dashboard). `DATABASE_URL`, `HOST` and `PORT` are set by
+  the compose file.
+- Logs: `cd ~/raudev && docker compose logs -f server`. Database shell: `docker compose exec postgres psql -U rau rau_db`.
 
 ## Loading content
 
@@ -49,12 +57,13 @@ It only adds items whose titles aren't on the site yet. Details: [content/README
 3. The changelog's **Unreleased** section lists the changes and any **Deploy notes**. Rename it to the release
    date when merging.
 4. Merge the PR into `main` → Pages rebuilds the frontend.
-5. Run `deploy.sh` on the VPS. The frontend and backend deploy separately, so make backend changes
+5. The backend deploys itself (GitHub Actions → **Backend**); check the run is green. The frontend and backend deploy separately, so make backend changes
    backward-compatible with the previous frontend (add endpoints/fields, don't remove them in the same release).
 6. Smoke test production: landing page, login, a list page, a lesson, the leaderboard, one done check.
 
 ## Rolling back
 
 - **Frontend**: in Cloudflare Pages, roll back to the previous deployment.
-- **Backend**: revert the commit on `main` and run `deploy.sh` again. Schema changes are additive by convention, so
+- **Backend**: a failed health check already rolls back by itself. Otherwise revert the commit on `main`; the push
+  deploys the previous code. Schema changes are additive by convention, so
   the older code keeps working with the newer tables/columns; nothing needs to be dropped.
