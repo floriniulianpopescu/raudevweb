@@ -26,12 +26,14 @@ Production has two independent parts. Both deploy from `main`.
   [`deploy/`](../deploy).
 - **Deploys automatically**: every push to `main` that touches the backend runs
   [`.github/workflows/backend.yml`](../.github/workflows/backend.yml): type check, build the image, stream it to the
-  VPS. There, `remote-deploy.sh` restarts the API, waits for `GET /health`, and **rolls back to the previous image**
-  if the new one isn't healthy within 60 s.
+  VPS. There, the shared deploy script `~/carpathum/bin/deploy raudev` (from the carpathum repo, used by every app on
+  the VPS) restarts the API, waits for `GET /health`, and **rolls back to the previous image and `compose.yaml`** if
+  the new one isn't healthy within 60 s. Every deploy is logged in `~/carpathum/deploys.log`. What it needs to know
+  about raudev is in [`deploy/app.env`](../deploy/app.env).
 - On start the container runs **`prisma db push`** (stops instead of deleting data if a change is destructive; the
   deploy then rolls back and the change needs handling by hand).
-- By hand, from your machine: `deploy/deploy.sh` (same steps; also updates `remote-deploy.sh` on the VPS, which CI's
-  key can't do: that key may only run that one script).
+- By hand, from your machine: `deploy/deploy.sh` (same steps). CI's SSH key may only run the deploy script, for
+  raudev.
 - Environment: `~/raudev/.env` on the VPS. Same variables as in dev (see the root README), with production values:
   `CORS_ORIGIN` = the site URL, `BETTER_AUTH_URL` = the API URL, a real `RESEND_API_KEY` and `EMAIL_FROM`, plus
   `DB_PASSWORD` (the database's) and `STATS_TOKEN` (admin dashboard). `DATABASE_URL`, `HOST` and `PORT` are set by

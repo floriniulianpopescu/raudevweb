@@ -1,9 +1,10 @@
 # Backend CI/CD: on every push to main that touches the backend, type-check it, build the Docker image
 # and deploy it to the VPS. Frontend-only changes don't trigger it (Cloudflare Pages deploys those).
 #
-# Deploy = stream a bundle over SSH to ~/raudev/remote-deploy.sh, which loads the image, restarts,
-# checks /health and rolls back if the new version is unhealthy. The SSH key in DEPLOY_SSH_KEY may run
-# only that script (forced command on the VPS).
+# Deploy = stream a bundle (deploy/bundle.sh) over SSH to the VPS's shared deploy script
+# (~/carpathum/bin/deploy raudev, from the carpathum repo), which loads the image, restarts, checks /health
+# and rolls back image and compose.yaml if the new version is unhealthy. The SSH key in DEPLOY_SSH_KEY may
+# run only that, for this app (forced command on the VPS).
 #
 # Secrets: DEPLOY_SSH_KEY (private key), DEPLOY_KNOWN_HOSTS (VPS host key line), DEPLOY_TARGET (user@host).
 name: Backend

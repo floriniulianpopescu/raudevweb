@@ -12,6 +12,9 @@ rename **Unreleased** to that date and start a new empty one.
 - **Backend runs in Docker** with its own Postgres 17, and **deploys itself** on push to `main` (GitHub Actions:
   type check, build, ship to the VPS, health check, automatic rollback). Replaces the systemd service and the
   on-server `deploy.sh`. See [docs/deployment.md](docs/deployment.md#backend-vps-docker).
+- **Deploys go through the VPS's shared deploy script** (`~/carpathum/bin/deploy`, from the carpathum repo)
+  instead of `deploy/remote-deploy.sh`; raudev is described in `deploy/app.env`. Rollback now restores
+  `compose.yaml` as well as the image, and deploys are logged.
 
 ### Added
 - **Nightly database backups**: the `backup` service in `deploy/compose.prod.yaml` encrypts a `pg_dump` with age
