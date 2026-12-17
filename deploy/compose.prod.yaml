@@ -2,6 +2,7 @@
 # or deploy/deploy.sh by hand. Postgres has no published port; the API listens on 127.0.0.1:3000
 # behind nginx (api.raudev.fyi).
 # ~/raudev/.env holds the app's variables (see apps/backend/.env.example) plus DB_PASSWORD.
+# Nightly encrypted database backups go to the `backups` volume (raudev_backups); see docs/deployment.md.
 x-logging: &logging
   driver: json-file
   options: { max-size: "10m", max-file: "5" }
@@ -40,5 +41,59 @@ services:
       - "127.0.0.1:3000:3000"
     logging: *logging
 
+  # Nightly database backup: pg_dump (custom format) encrypted with age to BACKUP_PUBLIC_KEY, kept
+  # BACKUP_KEEP_DAYS days in the `backups` volume. The VPS has only the public key, so it can write backups
+  # but never read them; the private key is the same paper key as openlifeapp's. carpathum copies the
+  # volume to Cloudflare R2 every night.
+  backup:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      PGPASSWORD: ${DB_PASSWORD}
+      BACKUP_PUBLIC_KEY: "age1zya9fdrndet89tyz2jqgj0lwhndwxmdtx7ytv2xtmnh7dpfqncvss9vz3k"
+      BACKUP_AT: "0145" # UTC, HHMM
+      BACKUP_KEEP_DAYS: "14"
+    volumes:
+      - backups:/backups
+    configs:
+      - source: backup-script
+        target: /backup.sh
+    entrypoint: ["bash", "/backup.sh"]
+    logging: *logging
+
+configs:
+  # Inside here `$$` is a literal `$` (compose would otherwise fill in variables itself).
+  backup-script:
+    content: |
+      set -euo pipefail
+      umask 077
+      log() { echo "$$(date -u +%FT%TZ) backup: $$*"; }
+      command -v age >/dev/null || apk add --no-cache age >/dev/null || { log "can't install age, retrying"; sleep 300; exit 1; }
+      if [[ ! "$${BACKUP_PUBLIC_KEY:-}" =~ ^age1[a-z0-9]+$$ ]]; then log "OFF: no age public key"; exec sleep infinity; fi
+      backup() {
+        local name="raudev-$$(date -u +%Y-%m-%dT%H%MZ).dump.age"
+        if pg_dump --format=custom --compress=6 -h postgres -U rau -d rau_db | age -r "$$BACKUP_PUBLIC_KEY" > /backups/.partial; then
+          mv /backups/.partial "/backups/$$name"
+          log "ok $$name ($$(du -h "/backups/$$name" | cut -f1))"
+        else
+          rm -f /backups/.partial
+          log "FAILED"
+        fi
+        find /backups -name 'raudev-*.dump.age' -mtime "+$$((BACKUP_KEEP_DAYS - 1))" -print -delete | sed 's/^/deleted old: /'
+      }
+      log "started: nightly at $$BACKUP_AT UTC, keeping $$BACKUP_KEEP_DAYS days"
+      # Once a day after BACKUP_AT, and right away if there is no backup at all yet.
+      ls /backups/raudev-*.dump.age >/dev/null 2>&1 || backup
+      while true; do
+        if [ "$$(date -u +%H%M)" -ge "$$BACKUP_AT" ] && ! ls /backups/raudev-"$$(date -u +%F)"T*.dump.age >/dev/null 2>&1; then
+          backup
+        fi
+        sleep 300
+      done
+
 volumes:
   pgdata:
+  backups:
