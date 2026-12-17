@@ -38,6 +38,30 @@ Production has two independent parts. Both deploy from `main`.
   the compose file.
 - Logs: `cd ~/raudev && docker compose logs -f server`. Database shell: `docker compose exec postgres psql -U rau rau_db`.
 
+## Backups
+
+- Every night at **01:45 UTC** the `backup` service dumps the database (`pg_dump`, custom format), encrypts it with
+  [age](https://age-encryption.org) to a public key, and writes `raudev-<UTC time>.dump.age` to the `raudev_backups`
+  volume. It keeps **14 days**. When the service starts with no backups at all, it makes one right away.
+- The VPS has **only the public key**, so it can write backups but never read them. The private key is on paper, the
+  same one as for openlifeapp.
+- Off the server: the carpathum admin setup copies the volume to Cloudflare R2 every night, and the admin dashboard
+  warns when the newest backup is older than 26 hours.
+- Backup now: `cd ~/raudev && docker compose exec backup bash -c 'source <(sed -n "/^backup()/,/^}/p" /backup.sh); log(){ echo "$*"; }; backup'`
+- Logs: `docker compose logs backup`.
+
+**Restore** (on a desktop with the private key in `key.txt`; never put the key on the VPS):
+
+```sh
+age -d -i key.txt raudev-2026-12-17T0145Z.dump.age > raudev.dump
+pg_restore --list raudev.dump | head          # check it's readable
+# Into the VPS database (replaces the contents; stop the API first):
+scp raudev.dump myserver:/tmp/ && ssh myserver
+cd ~/raudev && docker compose stop server
+docker compose exec -T postgres pg_restore -U rau -d rau_db --clean --if-exists < /tmp/raudev.dump
+docker compose start server && rm /tmp/raudev.dump
+```
+
 ## Loading content
 
 Content (lessons, practice, quizzes) lives in the database, not in the code, so a deploy doesn't add it. Load the

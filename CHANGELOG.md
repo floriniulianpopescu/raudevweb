@@ -14,6 +14,9 @@ rename **Unreleased** to that date and start a new empty one.
   on-server `deploy.sh`. See [docs/deployment.md](docs/deployment.md#backend-vps-docker).
 
 ### Added
+- **Nightly database backups**: the `backup` service in `deploy/compose.prod.yaml` encrypts a `pg_dump` with age
+  every night at 01:45 UTC and keeps 14 days on the VPS; the admin setup copies them to Cloudflare R2.
+  See [docs/deployment.md](docs/deployment.md#backups).
 - `GET /internal/stats` for the admin dashboard (users online, active in 24 h, totals), behind `STATS_TOKEN`.
 
 Branches `feat/completion-xp`, then `content/intro-algorithms`, `content/data-types`, `content/data-structures`, `content/beginner-friendly` and `content/pointers` stacked on it, not yet merged into `main`.
